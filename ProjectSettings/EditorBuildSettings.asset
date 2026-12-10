@@ -6,6 +6,6 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Cinema.unity
-    guid: 85a6690214e909a44967b3ee333a4854
+    path: Assets/AlternativeHistory/Main.unity
+    guid: 88c06994827ad504c8a59c93fc6ce181
   m_configObjects: {}

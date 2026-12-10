@@ -1,0 +1,224 @@
+.movie-overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 14px 18px 12px;
+    background-color: #111219;
+    color: #eeedf5;
+    font-size: 15px;
+}
+
+.movie-top {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 44px;
+    margin-bottom: 10px;
+}
+
+.movie-title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: 12px;
+    color: #f2effa;
+    font-size: 18px;
+    -unity-font-style: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.movie-stage {
+    position: relative;
+    flex-grow: 1;
+    min-width: 0;
+    min-height: 0;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 9px;
+    background-color: #000000;
+}
+
+.movie-frame {
+    flex-grow: 0;
+    flex-shrink: 0;
+    max-width: 100%;
+    max-height: 100%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.movie-subtitles {
+    flex-shrink: 0;
+    padding: 8px 12px;
+    border-radius: 5px;
+    background-color: rgba(15, 15, 21, 0.94);
+    color: #fffdfa;
+    font-size: 17px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.movie-stage .movie-subtitles {
+    position: absolute;
+    right: 9%;
+    bottom: 12px;
+    left: 9%;
+}
+
+.movie-footer {
+    flex-shrink: 0;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-width: 1px;
+    border-color: #333443;
+    border-radius: 9px;
+    background-color: #191a22;
+}
+
+.movie-footer .movie-seek {
+    min-height: 26px;
+    flex-grow: 1;
+    margin: 0 5px 3px;
+}
+
+.movie-seek .unity-base-slider__tracker {
+    height: 4px;
+    border-radius: 2px;
+    background-color: #484956;
+}
+
+.movie-seek .unity-base-slider__dragger {
+    width: 14px;
+    height: 14px;
+    border-width: 2px;
+    border-color: #191a22;
+    border-radius: 7px;
+    background-color: #c2adff;
+}
+
+.movie-seek:focus .unity-base-slider__dragger {
+    background-color: #ffdc8c;
+}
+
+.movie-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.movie-actions > Button, .movie-actions > DropdownField {
+    margin: 3px 7px 3px 0;
+}
+
+.movie-back, .movie-actions > Button {
+    min-height: 35px;
+    min-width: 42px;
+    padding: 5px 10px;
+    border-width: 1px;
+    border-color: #484956;
+    border-radius: 5px;
+    background-color: #22232c;
+    color: #eeedf5;
+    font-size: 14px;
+    -unity-font-style: bold;
+}
+
+.movie-back:hover, .movie-actions > Button:hover {
+    background-color: #292a38;
+}
+
+.movie-actions > .button-primary {
+    border-color: #c2adff;
+    background-color: #c2adff;
+    color: #171223;
+}
+
+.movie-actions > .button-primary:hover {
+    background-color: #d6c6ff;
+}
+
+.movie-back:focus, .movie-actions > Button:focus {
+    border-color: #ffdc8c;
+}
+
+.movie-actions > Button:disabled, .movie-seek:disabled, .movie-scale:disabled {
+    opacity: 0.55;
+}
+
+.movie-time {
+    margin: 3px 7px;
+    color: #c8c6d5;
+    font-size: 13px;
+    -unity-text-align: middle-right;
+}
+
+.movie-scale {
+    min-width: 100px;
+    min-height: 32px;
+}
+
+.movie-scale .unity-base-field__input {
+    border-width: 1px;
+    border-color: #484956;
+    border-radius: 5px;
+    background-color: #22232c;
+}
+
+.movie-scale .unity-base-popup-field__text, .movie-scale .unity-base-field__label {
+    color: #eeedf5;
+}
+
+.movie-preparing {
+    width: 75%;
+    max-width: 440px;
+    padding: 16px;
+    border-width: 1px;
+    border-color: #333443;
+    border-radius: 9px;
+    background-color: #191a22;
+}
+
+.movie-status, .movie-error, .movie-empty {
+    padding: 5px 7px;
+    white-space: normal;
+}
+
+.movie-status {
+    color: #a7dfb0;
+    -unity-font-style: bold;
+}
+
+.movie-error {
+    color: #ff9b9f;
+}
+
+.movie-empty {
+    color: #b5b4c3;
+    -unity-text-align: middle-center;
+}
+
+.movie-readiness {
+    min-height: 24px;
+    margin: 3px 6px;
+}
+
+.movie-readiness .unity-progress-bar__background {
+    border-radius: 4px;
+    background-color: #22232c;
+}
+
+.movie-readiness .unity-progress-bar__progress {
+    background-color: #453b61;
+}
+
+.movie-readiness .unity-progress-bar__title {
+    color: #f2effa;
+    font-size: 12px;
+}
+
+.movie-playing .movie-stage {
+    border-radius: 0;
+}

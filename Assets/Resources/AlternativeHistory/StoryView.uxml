@@ -1,0 +1,112 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="story-shell">
+        <ui:VisualElement class="library">
+            <ui:VisualElement class="brand">
+                <ui:VisualElement class="brand-mark" picking-mode="Ignore">
+                    <ui:VisualElement class="brand-center" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="Альтернативная&#10;история" class="brand-name" />
+            </ui:VisualElement>
+            <ui:Button name="new-project" text="+  Новый проект" class="button new-project" />
+            <ui:Label text="МОИ ПРОЕКТЫ" class="section-label library-label" />
+            <ui:ScrollView name="projects" horizontal-scroller-visibility="Hidden" class="library-list" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="content">
+            <ui:VisualElement name="notice-row" class="notice-row">
+                <ui:Label name="notice" class="notice" />
+                <ui:Button name="cancel-job" text="Отменить" class="button button-quiet" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="compose" class="compose">
+                <ui:ScrollView horizontal-scroller-visibility="Hidden" class="compose-scroll">
+                    <ui:VisualElement class="compose-layout">
+                        <ui:VisualElement class="compose-hero">
+                            <ui:VisualElement class="hero-copy">
+                                <ui:Label text="НОВАЯ ВЕТКА" class="section-label" />
+                                <ui:Label text="Что, если бы всё пошло иначе?" class="hero-title" />
+                                <ui:Label text="Измените одно событие прошлого и проследите, как из него вырастает новая история." class="hero-description" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="branch-symbol" picking-mode="Ignore">
+                                <ui:VisualElement class="branch-orbit branch-orbit-outer" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-orbit branch-orbit-inner" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-line branch-source" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-line branch-past" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-line branch-future" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-point branch-start" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-point branch-mid" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-point branch-end" picking-mode="Ignore" />
+                                <ui:VisualElement class="branch-point branch-turn" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+
+                        <ui:VisualElement class="compose-form">
+                            <ui:VisualElement class="field-heading">
+                                <ui:Label text="Историческое допущение" class="field-label" />
+                                <ui:Button name="example" text="Подставить пример" class="button button-quiet" />
+                            </ui:VisualElement>
+                            <ui:TextField name="premise" multiline="true" max-length="500" class="story-input premise-input" />
+                            <ui:Label text="До 500 символов" class="hint" />
+
+                            <ui:VisualElement class="field-heading preference-heading">
+                                <ui:Label text="Пожелание к истории" class="field-label" />
+                                <ui:Label text="Необязательно" class="hint" />
+                            </ui:VisualElement>
+                            <ui:TextField name="preference" multiline="true" max-length="300" class="story-input preference-input" />
+                            <ui:Label text="До 300 символов" class="hint" />
+
+                            <ui:VisualElement class="field-heading preference-heading">
+                                <ui:Label text="Стиль иллюстраций" class="field-label" />
+                                <ui:Label text="Пустое поле — текущий стиль" class="hint" />
+                            </ui:VisualElement>
+                            <ui:TextField name="create-visual-style" multiline="true" max-length="400" class="story-input preference-input" />
+                            <ui:DropdownField name="create-visual-backend" label="Генерация кадров" class="story-input" />
+
+                            <ui:VisualElement class="form-footer">
+                                <ui:VisualElement class="model-field">
+                                    <ui:Label text="Способ создания" class="field-label" />
+                                    <ui:DropdownField name="model" class="story-input" />
+                                    <ui:Label name="model-status" class="hint" />
+                                    <ui:Button name="add-model" text="+ Добавить свою модель" class="button button-quiet" />
+                                    <ui:VisualElement name="custom-model-row">
+                                        <ui:TextField name="custom-model" label="Имя модели в Ollama" max-length="160" class="story-input" />
+                                        <ui:Button name="confirm-model" text="Добавить модель" class="button" />
+                                    </ui:VisualElement>
+                                </ui:VisualElement>
+                                <ui:Button name="create-project" text="Построить ветку  →" class="button button-primary" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:ScrollView>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="workspace" class="workspace">
+                <ui:VisualElement class="workspace-header">
+                    <ui:Label name="project-title" class="workspace-title" />
+                    <ui:Label name="project-meta" class="project-meta" />
+                    <ui:Label name="project-preference" class="project-preference" />
+                    <ui:Foldout name="image-settings" text="Настройки кадров" value="false">
+                        <ui:DropdownField name="project-visual-backend" label="Генерация кадров" class="story-input" />
+                        <ui:TextField name="project-visual-style" multiline="true" max-length="400" class="story-input preference-input" />
+                        <ui:Label text="Пустое поле использует стиль по умолчанию. Изменение влияет на кадры фильма." class="hint" />
+                        <ui:Button name="save-visual-style" text="Сохранить настройки кадров" class="button button-quiet" />
+                        <ui:Button name="regenerate-frames" text="Перерисовать кадры" class="button" />
+                    </ui:Foldout>
+                    <ui:VisualElement class="workspace-actions">
+                        <ui:Button name="watch-movie" text="Собрать фильм" class="button button-primary" />
+                        <ui:Button name="refresh-frames" text="Обновить кадры" class="button" />
+                        <ui:DropdownField name="revision" label="Ревизия" class="story-input revision" />
+                        <ui:Button name="delete-project" text="Удалить проект" class="button button-quiet" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="workspace-body">
+                    <ui:VisualElement class="timeline-panel">
+                        <ui:Label text="ХРОНОЛОГИЯ" class="section-label timeline-label" />
+                        <ui:ScrollView name="timeline" horizontal-scroller-visibility="Hidden" class="timeline-list" />
+                    </ui:VisualElement>
+                    <ui:ScrollView name="event-detail" horizontal-scroller-visibility="Hidden" class="event-detail" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
