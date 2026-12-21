@@ -13,12 +13,12 @@ namespace AlternativeHistory
 {
     public sealed class MovieTheater
     {
-        private const string VoiceProfile = "silero-eugene-v2";
-        private const int MinimumFilmSeconds = 180;
-        private const int MaximumFilmSeconds = 360;
-        private const int TargetNarrationCharacters = 5000;
-        private const string VisualProfile = "kaggle-color-v2";
-        private const string LocalVisualProfile = "ink-color-v1";
+        private const string VoiceProfile = "silero-complete-sentences-180-v4";
+        private const int MinimumFilmSeconds = 150;
+        private const int MaximumFilmSeconds = 210;
+        private const int TargetNarrationCharacters = 3650;
+        private const string VisualProfile = "kaggle-no-text-v3";
+        private const string LocalVisualProfile = "ink-no-text-v2";
         private readonly VisualElement root;
         private readonly VisualElement shell;
         private readonly AudioSource audio;
@@ -89,6 +89,9 @@ namespace AlternativeHistory
                 && (File.Exists(FramePath(path, 1))
                     || File.Exists(FramePath(Path.Combine(path, "ink-sharp-v2"), 1))
                     || File.Exists(FramePath(Path.Combine(path, "kaggle-color-v1"), 1))
+                    || Directory.EnumerateDirectories(path, "kaggle-color-v2*")
+                        .Concat(Directory.EnumerateDirectories(path, "ink-color-v1*"))
+                        .Any(directory => File.Exists(FramePath(directory, 1)))
                     || Directory.EnumerateDirectories(path, VisualProfile + "*")
                         .Any(directory => File.Exists(FramePath(directory, 1)))
                     || Directory.EnumerateDirectories(path, LocalVisualProfile + "*")
@@ -150,7 +153,6 @@ namespace AlternativeHistory
                         {
                             speech = MovieNarrator.DecodeSaved(File.ReadAllBytes(wavePath), timing.starts,
                                 timing.engine, timing.voice);
-                            if (!FitsDuration(speech)) speech = null;
                         }
                     }
                     catch (Exception error) when (error is ArgumentException || error is IOException)
@@ -219,41 +221,86 @@ namespace AlternativeHistory
         private async System.Threading.Tasks.Task<MovieNarration> PrepareNarrationAsync(
             StoryProject project, StoryRevision revision, CancellationToken token)
         {
-            string[] narration = plan.shots.Select(shot => shot.spoken).ToArray();
-            int length = NarrationLength(narration);
+            bool repaired = plan.shots.Any(shot => !RussianSpeechText.HasCompleteEnding(shot.spoken));
+            string[] original = plan.shots.Select((shot, index) => RussianSpeechText.HasCompleteEnding(shot.spoken)
+                ? shot.spoken
+                : RussianSpeechText.CompleteSourceParagraph(revision.events[index].text)).ToArray();
             int target = TargetNarrationCharacters;
-            bool revise = length < 3850 || length > 7000;
+            int originalLength = NarrationLength(original);
+            bool revise = repaired || originalLength < 3000 || originalLength > 4350;
             var narrator = new MovieNarrator(models);
+            MovieNarration best = null;
+            string[] bestText = null;
+            string[] lastText = null;
 
-            for (int attempt = 0; attempt < 3; attempt++)
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                if (revise)
+                string[] narration = original;
+                if (revise && attempt < 2)
                 {
-                    SetProgress("Подгоняю объём рассказа под 3–6 минут…", 5);
-                    string[] candidate = await OllamaClient.RewriteNarrationAsync(project, revision, target, token);
-                    if (candidate == null || candidate.SequenceEqual(narration, StringComparer.Ordinal))
-                    {
-                        if (attempt == 0) continue;
-                        break;
-                    }
-                    narration = candidate;
-                    length = NarrationLength(narration);
+                    SetProgress("Подгоняю объём рассказа под 2:30–3:30…", 5);
+                    narration = await OllamaClient.RewriteNarrationAsync(project, revision, target, token) ?? original;
                 }
 
+                if (revise && NarrationLength(narration) > target * 1.10f)
+                    narration = FitCompleteSentences(narration, target);
+
+                if (lastText != null && narration.SequenceEqual(lastText, StringComparer.Ordinal))
+                {
+                    narration = FitCompleteSentences(original, target);
+                    if (narration.SequenceEqual(lastText, StringComparer.Ordinal)) continue;
+                }
+                lastText = narration;
+
+                SetProgress("Проверяю орфографию текста диктора…", 5);
+                narration = await OllamaClient.ProofreadNarrationAsync(project.model, narration, token);
+                int length = NarrationLength(narration);
                 SetProgress("Озвучиваю рассказ одним голосом…", 5);
                 var result = await narrator.GenerateAsync(narration, token, (done, total) =>
                     SetProgress($"Озвучка · {done} из {total}", 5 + 35f * done / total));
-                if (FitsDuration(result))
+                UnityEngine.Debug.Log($"Narration attempt {attempt + 1}: {length} characters, {result.DurationSeconds:F1} seconds.");
+                if (best == null || Math.Abs(result.DurationSeconds - 180f) < Math.Abs(best.DurationSeconds - 180f))
                 {
-                    for (int i = 0; i < narration.Length; i++) plan.shots[i].spoken = narration[i];
-                    return result;
+                    best = result;
+                    bestText = narration;
                 }
+                if (FitsDuration(result)) break;
 
-                target = Mathf.Clamp(Mathf.RoundToInt(length * 245f / result.DurationSeconds), 2500, 9000);
+                target = Mathf.Clamp(Mathf.RoundToInt(length * 180f / result.DurationSeconds), 1200, 9000);
                 revise = true;
             }
 
-            throw new IOException("Озвучка не уложилась в 3–6 минут. Проверь, что Ollama запущена для адаптации рассказа, и повтори сборку.");
+            if (!FitsDuration(best))
+                UnityEngine.Debug.LogWarning($"Narration closest to target: {best.DurationSeconds:F1} seconds. Keeping complete sentences.");
+            for (int i = 0; i < bestText.Length; i++) plan.shots[i].spoken = bestText[i];
+            return best;
+        }
+
+        private static string[] FitCompleteSentences(string[] scenes, int target)
+        {
+            string[][] sentences = scenes.Select(scene =>
+                Regex.Split(scene.Trim(), @"(?<!\b[\p{L}]\.)(?<=[.!?…])\s+(?=[А-ЯЁA-Z«])")).ToArray();
+            string[] selected = sentences.Select(scene => scene[0]).ToArray();
+            int remaining = target - NarrationLength(selected);
+            int[] used = Enumerable.Repeat(1, scenes.Length).ToArray();
+
+            bool added;
+            do
+            {
+                added = false;
+                for (int i = 0; i < sentences.Length; i++)
+                {
+                    if (used[i] >= sentences[i].Length) continue;
+                    string sentence = sentences[i][used[i]];
+                    int cost = RussianSpeechText.Normalize(sentence).Length + 1;
+                    if (cost > remaining) continue;
+                    selected[i] += " " + sentence;
+                    remaining -= cost;
+                    used[i]++;
+                    added = true;
+                }
+            } while (added);
+            return selected;
         }
 
         private static int NarrationLength(string[] scenes) =>

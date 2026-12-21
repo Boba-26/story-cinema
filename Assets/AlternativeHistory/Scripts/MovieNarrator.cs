@@ -449,18 +449,9 @@ def pcm(text):
     raw = np.asarray(speak(text), dtype=np.float32).reshape(-1)
     if raw.size < sample_rate // 10 or not np.isfinite(raw).all():
         raise ValueError('Invalid speech output')
-    onset = np.flatnonzero(np.abs(raw) >= 0.0065)
-    if onset.size == 0:
+    if not np.any(np.abs(raw) >= 0.0065):
         raise ValueError('Silent speech output')
-    # Keep quiet consonants around the detected speech, and trim only the ends.
-    left = max(0, int(onset[0]) - round(sample_rate * 0.055))
-    right = min(raw.size, int(onset[-1]) + round(sample_rate * 0.095))
-    raw = raw[left:right].copy()
-    fade = min(round(sample_rate * 0.007), raw.size // 2)
-    if fade > 1:
-        gain = np.linspace(0, 1, fade, dtype=np.float32)
-        raw[:fade] *= gain
-        raw[-fade:] *= gain[::-1]
+    # Preserve the complete waveform, including quiet consonants at either end.
     return (np.clip(raw, -1.0, 1.0) * 32767).astype('<i2').tobytes()
 
 offset = 0

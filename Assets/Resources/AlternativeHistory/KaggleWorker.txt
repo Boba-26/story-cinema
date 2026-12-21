@@ -251,16 +251,61 @@ def checked_file(directory, name, sizes):
     return path
 
 
+def has_visible_text(path):
+    engine = shutil.which("tesseract")
+    if not engine:
+        return False
+
+    # Two frames can reach OCR together. Keep each Tesseract process single-threaded.
+    env = os.environ.copy()
+    env["OMP_THREAD_LIMIT"] = "1"
+    env["OMP_NUM_THREADS"] = "1"
+    for timeout in (30, 45):
+        try:
+            result = subprocess.run(
+                [engine, str(path), "stdout", "--psm", "11", "tsv"],
+                capture_output=True, text=True, errors="replace", timeout=timeout, env=env,
+            )
+        except subprocess.TimeoutExpired:
+            print(f"{path.name}: OCR timed out after {timeout} seconds.", flush=True)
+            continue
+        except OSError as error:
+            print(f"{path.name}: OCR unavailable: {error}", flush=True)
+            return False
+
+        if result.returncode:
+            print(f"{path.name}: OCR exited with code {result.returncode}.", flush=True)
+            continue
+        for row in result.stdout.splitlines()[1:]:
+            fields = row.split("\t")
+            if len(fields) == 12 and re.fullmatch(r"[0-9.]+", fields[10]):
+                if float(fields[10]) >= 72 and sum(c.isalnum() for c in fields[11]) >= 3:
+                    return True
+        return False
+
+    print(f"{path.name}: OCR could not finish; keeping the frame.", flush=True)
+    return False
+
+
 def render(executable, weights, work, gpu, name, prompt, seed):
     temporary = work / f"{name}.png"
     arguments = [
         str(executable), *weights, "--cfg-scale", "3.5", "--steps", "24",
         "--sampling-method", "euler", "--threads", "2", "--mmap", "--vae-tiling",
         "-W", str(WIDTH), "-H", str(HEIGHT), "-s", str(seed),
-        "-p", prompt, "-o", str(temporary),
+        "-p", prompt, "-n", "typography, readable text, letters, digits, captions, subtitles, handwriting, "
+        "logos, inscriptions, signatures, watermarks, posters, placards, signage", "-o", str(temporary),
     ]
     print(f"Rendering {name} via GPU {gpu[0]}", flush=True)
-    command(arguments, f"Rendering {name}", env=device_environment(gpu, executable), timeout=900, stream=True)
+    for attempt in range(3):
+        arguments[arguments.index("-s") + 1] = str(seed + attempt * 100003)
+        command(arguments, f"Rendering {name}", env=device_environment(gpu, executable), timeout=900, stream=True)
+        if not has_visible_text(temporary):
+            break
+        temporary.unlink()
+        print(f"{name}: text detected, regenerating with a different seed.", flush=True)
+    else:
+        raise RuntimeError(f"{name} still contains visible text after three attempts.")
     with Image.open(temporary) as image:
         if image.format != "PNG" or image.size != (WIDTH, HEIGHT):
             raise RuntimeError(f"{name} has an unexpected format or size.")
@@ -300,7 +345,7 @@ def main(job):
             number = shot["number"]
             return render(
                 executable, weights, work, gpu, f"frame-{number:02}",
-                f"One full-bleed historical narrative illustration. {shot['image']} "
+                f"An entirely text-free, unmarked historical illustration. {shot['image']} "
                 f"{style} Draw the people, objects and setting as recognizable forms with crisp outlines. "
                 "Color stays within the illustrated forms. Show a complete scene with a clear foreground and background. "
                 "Text-free illustration. Parchments and signs have blank surfaces. No letters, digits, "

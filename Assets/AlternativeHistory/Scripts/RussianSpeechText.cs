@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -30,12 +31,65 @@ namespace AlternativeHistory
             new[] { "десятитысячная", "десятитысячных" }, new[] { "стотысячная", "стотысячных" },
             new[] { "миллионная", "миллионных" },
         };
+        private static readonly Dictionary<string, string[]> SpokenUnits = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["тыс"] = new[] { "тысяча", "тысячи", "тысяч" },
+            ["млн"] = new[] { "миллион", "миллиона", "миллионов" },
+            ["млрд"] = new[] { "миллиард", "миллиарда", "миллиардов" },
+            ["трлн"] = new[] { "триллион", "триллиона", "триллионов" },
+            ["мм"] = new[] { "миллиметр", "миллиметра", "миллиметров" },
+            ["см"] = new[] { "сантиметр", "сантиметра", "сантиметров" },
+            ["м"] = new[] { "метр", "метра", "метров" },
+            ["км"] = new[] { "километр", "километра", "километров" },
+            ["г"] = new[] { "грамм", "грамма", "граммов" },
+            ["кг"] = new[] { "килограмм", "килограмма", "килограммов" },
+            ["с"] = new[] { "секунда", "секунды", "секунд" },
+            ["мин"] = new[] { "минута", "минуты", "минут" },
+            ["ч"] = new[] { "час", "часа", "часов" },
+            ["Вт"] = new[] { "ватт", "ватта", "ватт" },
+            ["кВт"] = new[] { "киловатт", "киловатта", "киловатт" },
+            ["МВт"] = new[] { "мегаватт", "мегаватта", "мегаватт" },
+            ["ГВт"] = new[] { "гигаватт", "гигаватта", "гигаватт" },
+            ["Гц"] = new[] { "герц", "герца", "герц" },
+            ["кГц"] = new[] { "килогерц", "килогерца", "килогерц" },
+            ["МГц"] = new[] { "мегагерц", "мегагерца", "мегагерц" },
+            ["ГГц"] = new[] { "гигагерц", "гигагерца", "гигагерц" },
+        };
+        private static readonly Dictionary<string, string> ShortForms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["т.е."] = "то есть", ["т.д."] = "так далее", ["т.п."] = "тому подобное",
+            ["т.к."] = "так как", ["вт.ч."] = "в том числе", ["идр."] = "и другие", ["напр."] = "например",
+        };
+        private static readonly Regex ShortFormPattern = new Regex(
+            @"(?<![\p{L}\p{Nd}])(?:в\s+т\.\s*ч\.|т\.\s*[едпк]\.|и\s+др\.|напр\.)(?!\p{L})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         private const string IntegerPattern = @"(?:[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+|[0-9]+)";
         private static readonly Regex Dates = new Regex(@"(?<![0-9])(?<day>[0-9]{1,2})\.(?<month>[0-9]{1,2})\.(?<year>[0-9]{4})(?![0-9])(?:[ \u00a0\u202f]+(?:года\b|г\.(?![\p{L}])))?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex Years = new Regex(@"(?<![\p{L}0-9])(?<year>[0-9]{1,4})[ \u00a0\u202f]+(?<suffix>году|года|годом|год|г\.)(?![\p{L}0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex Numbers = new Regex(@"(?<sign>[-−+])?(?<whole>" + IntegerPattern + @")(?:[.,](?<fraction>[0-9]+))?(?:[ \u00a0\u202f]*(?<unit>[%‰₽$€°]))?", RegexOptions.CultureInvariant);
+        private static readonly Regex Numbers = new Regex(@"(?:(?<sign>[-−+])[   ]*)?(?<whole>" + IntegerPattern + @")(?:[.,](?<fraction>[0-9]+))?(?:[ \u00a0\u202f]*(?<unit>[%‰₽$€°]|(?:" + string.Join("|", SpokenUnits.Keys) + @")(?![\p{L}0-9])))?", RegexOptions.CultureInvariant);
         private static readonly Regex RangeDash = new Regex(@"(?<=[0-9])[ \u00a0\u202f]*[-–—][ \u00a0\u202f]*(?=[0-9])");
         private static readonly Regex OtherSymbols = new Regex(@"[%‰№#₽$€°+−=×÷&@/≤≥<>™©®]");
+
+        private static readonly Regex DesignatorNumber = new Regex(
+            @"(?<name>[\p{L}]+)(?:[-‐‑–—][ \t]*|[ \t]+[-‐‑–—][ \t]*)(?=[0-9])");
+        private static readonly Regex Abbreviations = new Regex(
+            @"(?<![\p{L}])(?:[А-ЯЁA-Z](?:\.[А-ЯЁA-Z])+|[А-ЯЁA-Z]{2,})(?![\p{L}])");
+        private static readonly Regex RomanCentury = new Regex(
+            @"\b(?<number>I{1,3}|IV|VI{0,3}|IX|X{1,3}(?:I{1,3}|IV|VI{0,3}|IX)?)\s+(?<word>веке|века|веком|век)\b");
+        private static readonly Regex SentenceEnds = new Regex(
+            @"[.!?…]+[»”""')\]]*(?=\s+|$)");
+        private const string CyrillicAlphabet = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+        private static readonly string[] CyrillicNames =
+        {
+            "а", "бэ", "вэ", "гэ", "дэ", "е", "ё", "жэ", "зэ", "и", "и краткое", "ка", "эль", "эм", "эн", "о",
+            "пэ", "эр", "эс", "тэ", "у", "эф", "ха", "цэ", "чэ", "ша", "ща", "твёрдый знак", "ы", "мягкий знак", "э", "ю", "я",
+        };
+        private static readonly string[] LatinNames =
+        {
+            "эй", "би", "си", "ди", "и", "эф", "джи", "эйч", "ай", "джей", "кей", "эл", "эм",
+            "эн", "оу", "пи", "кью", "ар", "эс", "ти", "ю", "ви", "дабл ю", "экс", "уай", "зэд",
+        };
 
         public static string Normalize(string text)
         {
@@ -46,13 +100,88 @@ namespace AlternativeHistory
                 return value >= 0 && value <= 9 && value == Math.Truncate(value)
                     ? ((int)value).ToString(CultureInfo.InvariantCulture) : match.Value;
             });
+            // A dash in a name is a separator. A minus adjacent to a number is still spoken.
+            text = DesignatorNumber.Replace(text, match =>
+            {
+                string name = match.Groups["name"].Value;
+                char separator = match.Value[name.Length];
+                bool spaced = char.IsWhiteSpace(separator);
+                if (spaced && !Regex.IsMatch(name, @"\A(?:[А-ЯЁA-Z]{1,8}|[Мм]иГ|[Сс]у|[Тт]у|[Уу]ран[а-яё]*|[Пп]лутони[а-яё]*|[Уу]глерод[а-яё]*|[Кк]обальт[а-яё]*|[Йй]од[а-яё]*)\z"))
+                    return match.Value;
+                return (name.Length == 1 && char.IsUpper(name[0]) ? LetterName(name[0]) : name) + " ";
+            });
+            text = Regex.Replace(text, @"(?<=[0-9])\s*−\s*(?=[0-9])|(?<=[0-9])\s*-\s*(?=[0-9]+\s*=)", " минус ");
             text = RangeDash.Replace(text, " — ");
+            text = RomanCentury.Replace(text, match =>
+            {
+                int century = 0;
+                foreach (char symbol in match.Groups["number"].Value)
+                    century += symbol == 'X' ? 10 : symbol == 'V' ? 5 : 1;
+                string numeral = match.Groups["number"].Value;
+                if (numeral.EndsWith("IV", StringComparison.Ordinal) || numeral.EndsWith("IX", StringComparison.Ordinal))
+                    century -= 2;
+                string word = match.Groups["word"].Value;
+                string ending = word switch { "веке" => "ом", "века" => "ого", "веком" => "ым", _ => "" };
+                return Ordinal(century, ending) + " " + word;
+            });
+            text = ShortFormPattern.Replace(text, match =>
+            {
+                string key = Regex.Replace(match.Value, @"\s+", "");
+                string words = ShortForms[key];
+                return match.Index + match.Length == text.Length ? words + "." : words;
+            });
+            text = Regex.Replace(text, @"(?<!\p{L})([А-ЯЁA-Z])\.\s+([А-ЯЁA-Z])\.(?=\s+\p{Lu}\p{Ll})",
+                match => LetterName(match.Groups[1].Value[0]) + " " + LetterName(match.Groups[2].Value[0]));
+            text = Regex.Replace(text, @"(?<![\p{L}])[А-ЯЁA-Z](?=[0-9])",
+                match => LetterName(match.Value[0]) + " ");
+            text = Regex.Replace(text, @"(?<=[А-ЯЁA-Z]{2})(?=[0-9])", " ");
             text = Dates.Replace(text, FormatDate);
             text = Years.Replace(text, FormatYear);
-            text = Numbers.Replace(text, FormatNumber);
+            text = Numbers.Replace(text, match => FormatNumber(match, text));
+            text = Abbreviations.Replace(text, match => SpellAbbreviation(match.Value));
             text = OtherSymbols.Replace(text, match => " " + Symbol(match.Value[0]) + " ");
             text = Regex.Replace(text, @"\s+([,.;:!?])", "$1");
             return Regex.Replace(text, @"\s+", " ").Trim();
+        }
+
+        private static string SpellAbbreviation(string value)
+        {
+            string letters = value.Replace(".", "");
+            if (letters == "США") return "сэ шэ а";
+
+            var result = new StringBuilder();
+            foreach (char letter in letters) Add(result, LetterName(letter));
+            return result.ToString();
+        }
+
+        private static string LetterName(char letter)
+        {
+            int index = CyrillicAlphabet.IndexOf(letter);
+            if (index >= 0) return CyrillicNames[index];
+            return letter >= 'A' && letter <= 'Z' ? LatinNames[letter - 'A'] : letter.ToString();
+        }
+
+        internal static bool HasCompleteEnding(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            return Regex.IsMatch(text.TrimEnd(), @"[.!?…][»”""')\]]*$");
+        }
+
+        internal static string CompleteSourceParagraph(string text)
+        {
+            text = text.Trim();
+            if (HasCompleteEnding(text)) return text;
+
+            // Keep the last complete sentence rather than adding a full stop to a dangling clause.
+            Match end = null;
+            foreach (Match candidate in SentenceEnds.Matches(text))
+            {
+                int next = candidate.Index + candidate.Length;
+                if (next < text.Length && char.IsWhiteSpace(text[next]) &&
+                    !Regex.IsMatch(text.Substring(0, candidate.Index), @"(?:^|\s)[\p{L}]$"))
+                    end = candidate;
+            }
+            return end == null ? text + "." : text.Substring(0, end.Index + end.Length);
         }
 
         private static string FormatDate(Match match)
@@ -79,14 +208,15 @@ namespace AlternativeHistory
             };
         }
 
-        private static string FormatNumber(Match match)
+        private static string FormatNumber(Match match, string source)
         {
             string whole = match.Groups["whole"].Value.Replace(" ", "").Replace("\u00a0", "").Replace("\u202f", "");
             string fraction = match.Groups["fraction"].Value;
             string unit = match.Groups["unit"].Value;
             int form = Form(whole);
             string sign = match.Groups["sign"].Value == "+" ? "плюс " : match.Groups["sign"].Success ? "минус " : "";
-            string words = Cardinal(whole, fraction.Length is > 0 and <= 6);
+            bool feminine = unit == "тыс" || unit == "мин" || unit == "с";
+            string words = Cardinal(whole, feminine || fraction.Length is > 0 and <= 6);
             if (fraction.Length > 0)
             {
                 if (fraction.Length <= Denominators.Length)
@@ -98,6 +228,21 @@ namespace AlternativeHistory
                 else words += " запятая " + ReadDigits(fraction);
             }
             if (unit.Length == 0) return sign + words;
+            if (SpokenUnits.TryGetValue(unit, out string[] forms))
+            {
+                string name = forms[fraction.Length > 0 ? 1 : form];
+                if (feminine && fraction.Length == 0 && form == 0)
+                {
+                    int start = Math.Max(0, match.Index - 12);
+                    string context = source.Substring(start, match.Index - start);
+                    if (Regex.IsMatch(context, @"\b(?:за|через)\s+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    {
+                        words = words.Substring(0, words.Length - 1) + "у";
+                        name = name.Substring(0, name.Length - 1) + (name.EndsWith("я", StringComparison.Ordinal) ? "ю" : "у");
+                    }
+                }
+                return sign + words + " " + name;
+            }
             string noun = unit[0] switch
             {
                 '%' => fraction.Length > 0 ? "процента" : Pick(form, "процент", "процента", "процентов"),

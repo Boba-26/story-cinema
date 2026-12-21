@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -101,19 +102,29 @@ namespace AlternativeHistory
         public string PreferredModelName => IsAvailable ? renderers[preferredRenderer].Name : null;
         public string LastModelName { get; private set; }
 
+        public static string RemoveTextRequests(string value)
+        {
+            string cleaned = Regex.Replace(value, "[\"«“][^\"»”\\r\\n]{1,140}[\"»”]", "");
+            return Regex.Replace(cleaned,
+                @"(?i)\b(?:lettering|captions?|subtitles?|labels?|logos?|watermarks?|inscriptions?|typography|text overlays?|slogans?|надпис\p{L}*|слоган\p{L}*|субтитр\p{L}*|логотип\p{L}*|вывеск\p{L}*|типографик\p{L}*)\b",
+                "").Trim();
+        }
+
         public static string BuildPrompt(string englishPrompt, string artDirection = null)
         {
             if (string.IsNullOrWhiteSpace(englishPrompt))
                 throw new ArgumentException("Нужно английское описание действия, места и эпохи.", nameof(englishPrompt));
-            string scene = Regex.Replace(englishPrompt.Trim(), @"\s+", " ");
+            string scene = Regex.Replace(RemoveTextRequests(englishPrompt), @"\s+", " ");
+            if (scene.Length == 0) scene = "Figures and objects in a historically plausible setting";
+            const string textFree = "All visible surfaces are blank and unmarked. Documents face away. No writing or character-like marks anywhere. ";
             if (scene.Length > 1800)
                 throw new ArgumentException("Сократите английское описание кадра до 1800 символов.", nameof(englishPrompt));
 
             if (!string.IsNullOrWhiteSpace(artDirection))
-                return scene.TrimEnd('.') + ". Wide 16:9 historical storyboard. " + artDirection
+                return textFree + scene.TrimEnd('.') + ". Wide 16:9 historical storyboard. " + artDirection
                     + " Text-free artwork with blank paper and signs, no letters, digits, captions or inscriptions.";
 
-            return scene.TrimEnd('.') + ". Wide historical storyboard in muted sepia and charcoal on warm ivory paper. "
+            return textFree + scene.TrimEnd('.') + ". Wide historical storyboard in muted sepia and charcoal on warm ivory paper. "
                 + "Clean dark ink contours, clearly separated silhouettes, simple background and open space, "
                 + "sparse graphite hatching confined to shadows, period-accurate costumes and architecture, "
                 + "one focused action, no lettering or watermarks.";
@@ -159,6 +170,8 @@ namespace AlternativeHistory
                             await Render(renderer, prompt, output, state, attemptBudget.Token).ConfigureAwait(false);
                             deadline.Token.ThrowIfCancellationRequested();
                             byte[] png = ReadPng(output, renderer.Width, renderer.Height);
+                            if (await HasVisibleTextAsync(output, attemptBudget.Token).ConfigureAwait(false))
+                                throw new IOException("OCR обнаружил надпись на кадре. Требуется перерисовка.");
                             deadline.Token.ThrowIfCancellationRequested();
                             preferredRenderer = index;
                             LastModelName = renderer.Name;
@@ -218,6 +231,44 @@ namespace AlternativeHistory
             renderers.Add(new Renderer(exe, checkpoint, lightning, false));
             if (lightning && Path.GetFileName(Path.GetDirectoryName(exe)) == "sd-vulkan")
                 renderers.Add(new Renderer(exe, checkpoint, true, true));
+        }
+
+        private static async Task<bool> HasVisibleTextAsync(string image, CancellationToken token)
+        {
+            string engine = Environment.GetEnvironmentVariable("ALT_HISTORY_TESSERACT") ?? "tesseract.exe";
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = engine, Arguments = Quote(image) + " stdout --psm 11 tsv",
+                    UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardOutput = true, RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                }
+            };
+            try { process.Start(); }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+            try
+            {
+                var stdout = process.StandardOutput.ReadToEndAsync();
+                var stderr = process.StandardError.ReadToEndAsync();
+                while (!process.HasExited) await Task.Delay(100, token).ConfigureAwait(false);
+                string table = await stdout.ConfigureAwait(false);
+                await stderr.ConfigureAwait(false);
+                if (process.ExitCode != 0) return false;
+                foreach (string row in table.Split('\n'))
+                {
+                    string[] fields = row.TrimEnd('\r').Split('\t');
+                    if (fields.Length != 12 || !float.TryParse(fields[10], NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out float strength) || strength < 72) continue;
+                    if (fields[11].Count(char.IsLetterOrDigit) >= 3) return true;
+                }
+                return false;
+            }
+            finally
+            {
+                if (!process.HasExited) process.Kill();
+            }
         }
 
         private async Task Render(Renderer renderer, string prompt, string output, FrameProgress progress, CancellationToken token)

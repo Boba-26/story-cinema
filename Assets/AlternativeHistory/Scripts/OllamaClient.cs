@@ -319,7 +319,7 @@ namespace AlternativeHistory
                     "В scene опиши одно видимое действие в одном месте и времени: до трёх фигур, один предмет эпохи и простой фон. " +
                     "Даже для переговоров или перемен в стране выбирай конкретное действие, а не карту или коллаж. " +
                     "Выводи только новые события. Напиши на событие связный абзац примерно на 300–400 символов. " +
-                    "Покажи конкретное действие, его причину и последствия в нескольких содержательных предложениях. " +
+                    "Пользуйся нормативными русскими словами, проверяй орфографию и согласование. Покажи конкретное действие, его причину и последствия в нескольких содержательных предложениях. " +
                     "Заголовок до 120 символов, содержание до 1500, сцена до 500, причина до 400. Все четыре строки непустые."),
                 new Message("user", JsonUtility.ToJson(context))
             };
@@ -332,7 +332,7 @@ namespace AlternativeHistory
             {
                 shots = revision.events.Select(item => new MovieShot
                 {
-                    number = item.number, spoken = item.text.Trim(), image = FallbackImage(item)
+                    number = item.number, spoken = RussianSpeechText.CompleteSourceParagraph(item.text), image = FallbackImage(item)
                 }).ToArray()
             };
             const string preferred = "qwen3:4b-instruct-2507-q4_K_M";
@@ -359,7 +359,7 @@ namespace AlternativeHistory
                 const string schema = @"{""type"":""object"",""required"":[""shots""],""properties"":{""shots"":{
                     ""type"":""array"",""minItems"":15,""maxItems"":15,""items"":{""type"":""object"",
                     ""required"":[""number"",""spoken"",""image""],""properties"":{
-                    ""number"":{""type"":""integer""},""spoken"":{""type"":""string"",""maxLength"":1500},
+                    ""number"":{""type"":""integer""},""spoken"":{""type"":""string""},
                     ""image"":{""type"":""string"",""maxLength"":400}}}}}}";
                 var query = new ChatQuery
                 {
@@ -372,7 +372,7 @@ namespace AlternativeHistory
                             "Сохрани имена, даты, ключевые действия и стиль автора. Добавляй связку только там, где она нужна. " +
                             "Первый абзац начинает рассказ, остальные продолжают его без повторной завязки. Веди текст голосом спокойного рассказчика, " +
                             "с естественным ритмом и фразами, которые удобно произносить вслух. Без заголовков, " +
-                            "номеров, указаний диктору или комментариев. Записывай даты, числа и проценты словами. " +
+                            "номеров, указаний диктору или комментариев. Каждый абзац заканчивай законченным предложением. " +
                             "Сохраняй объём и детали исходного рассказа, сглаживая переходы между его частями. " +
                             "Поле image — 25–45 английских слов для одного простого рисунка. " +
                             "Назови время и место из событий, затем одно видимое действие и один узнаваемый предмет эпохи. " +
@@ -407,7 +407,9 @@ namespace AlternativeHistory
                     if (shot == null || shot.number != index + 1 || string.IsNullOrWhiteSpace(shot.spoken)
                         || !shot.spoken.Any(character => character >= 'А' && character <= 'я' || character == 'ё' || character == 'Ё'))
                         return fallback;
-                    shot.spoken = shot.spoken.Trim();
+                    shot.spoken = RussianSpeechText.HasCompleteEnding(shot.spoken)
+                        ? shot.spoken.Trim()
+                        : fallback.shots[index].spoken;
                     shot.image = SupportedImage(shot.image, revision.events[index])
                         ? shot.image.Trim() : fallback.shots[index].image;
                 }
@@ -429,13 +431,11 @@ namespace AlternativeHistory
             string model = names.Contains(preferred) ? preferred : project.model;
             if (!names.Contains(model)) return null;
             int perScene = Math.Max(150, targetCharacters / EventCount);
-            int minimum = perScene * 83 / 100;
-            int maximum = perScene * 120 / 100;
             string input = string.Join("\n\n", revision.events.Select(item =>
                 $"{item.number}. {item.title}. {Excerpt(item.text, 800)}\nПричина: {Excerpt(item.cause, 200)}"));
             const string schema = @"{""type"":""object"",""required"":[""segments""],""properties"":{""segments"":
                 {""type"":""array"",""minItems"":15,""maxItems"":15,""items"":
-                {""type"":""string"",""minLength"":MINIMUM,""maxLength"":MAXIMUM}}}}";
+                {""type"":""string""}}}}";
             var query = new ChatQuery
             {
                 model = model,
@@ -444,16 +444,15 @@ namespace AlternativeHistory
                 {
                     new Message("system", $"Ты пишешь текст для диктора фильма. Перепиши исходные события как один " +
                         $"связный рассказ, разделённый на пятнадцать абзацев массива segments, строго в исходном порядке. " +
-                        $"Общий объём около {targetCharacters} знаков. Каждый абзац должен содержать от {minimum} до {maximum} знаков: " +
+                        $"Общий объём около {targetCharacters} знаков, в среднем по {perScene} на абзац. Это ориентир. " +
+                        "Не сокращай фразу посередине и не подгоняй абзац под жёсткий предел. Каждый абзац закончи полным предложением. " +
                         "раскрой действие, его причину и следствие. Используй конкретные детали эпохи и логику причин, не изобретай новых событий. " +
-                        "Сохрани все имена и даты. Без заголовков, нумерации, повторов и указаний диктору. Даты, числа и проценты пиши словами."),
+                        "Используй обычные русские слова без неологизмов, проверь орфографию. Сохрани все имена и даты. Без заголовков, нумерации, повторов и указаний диктору. Даты, числа и аббревиатуры оставляй в обычной записи."),
                     new Message("user", $"Точка расхождения: {project.premise}\n\n{input}")
                 }
             };
             string payload = JsonUtility.ToJson(query);
-            string format = schema.Replace("MINIMUM", minimum.ToString(CultureInfo.InvariantCulture))
-                .Replace("MAXIMUM", maximum.ToString(CultureInfo.InvariantCulture));
-            payload = payload.Insert(payload.Length - 1, ",\"format\":" + format);
+            payload = payload.Insert(payload.Length - 1, ",\"format\":" + schema);
             var reply = await RequestAsync("/api/chat", payload, GenerationTimeout, token);
             token.ThrowIfCancellationRequested();
             if (reply.Data == null) return null;
@@ -462,7 +461,7 @@ namespace AlternativeHistory
                 var answer = JsonUtility.FromJson<ChatResult>(reply.Data);
                 if (answer?.message?.content == null || IsRemote(answer)) return null;
                 var segments = JsonUtility.FromJson<NarrationDraft>(answer.message.content)?.segments;
-                return segments?.Length == EventCount && segments.All(scene => !string.IsNullOrWhiteSpace(scene))
+                return segments?.Length == EventCount && segments.All(scene => RussianSpeechText.HasCompleteEnding(scene) && !LooksCorrupted(scene))
                     ? segments.Select(scene => scene.Trim()).ToArray() : null;
             }
             catch (ArgumentException) { return null; }
@@ -472,6 +471,66 @@ namespace AlternativeHistory
         private sealed class NarrationDraft
         {
             public string[] segments = null;
+        }
+
+
+        private static bool LooksCorrupted(string value) =>
+            Regex.IsMatch(value, @"\b(?=[a-zа-яё]*[а-яё])(?=[a-zа-яё]*[a-z])[a-zа-яё]+\b|\b[а-яё]*([а-яё])\1{3}[а-яё]*\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        public static async Task<string[]> ProofreadNarrationAsync(string model, string[] scenes, CancellationToken token)
+        {
+            if (string.IsNullOrWhiteSpace(model)) return scenes;
+            var query = new ChatQuery
+            {
+                model = model,
+                options = new ChatOptions { temperature = 0f, num_ctx = 8192, num_predict = 1400 },
+                messages = new[]
+                {
+                    new Message("system", "Проверь русский дикторский текст: опечатки, выдуманные слова, неверные окончания. " +
+                        "Не меняй факты, имена, числа и стилистику. Сам текст не пересказывай. " +
+                        "Верни JSON с массивом edits. У каждой правки: scene — номер абзаца с единицы, " +
+                        "original — одно точное ошибочное слово со строчной буквы, replacement — верное слово или два. " +
+                        "Если ошибок нет или есть сомнения, пропусти правку."),
+                    new Message("user", string.Join("\n", scenes.Select((scene, index) => $"{index + 1}. {scene}")))
+                }
+            };
+            string payload = JsonUtility.ToJson(query);
+            payload = payload.Insert(payload.Length - 1, ",\"format\":\"json\"");
+            var reply = await RequestAsync("/api/chat", payload, GenerationTimeout, token);
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var response = reply.Data == null ? null : JsonUtility.FromJson<ChatResult>(reply.Data);
+                if (response?.message?.content == null || IsRemote(response)) return scenes;
+                var edits = JsonUtility.FromJson<ProofreadDraft>(response.message.content)?.edits;
+                if (edits == null) return scenes;
+                var revised = (string[])scenes.Clone();
+                foreach (var edit in edits.Take(40))
+                {
+                    if (edit == null || edit.scene < 1 || edit.scene > scenes.Length ||
+                        !Regex.IsMatch(edit.original ?? "", @"\A[а-яёa-z]{3,30}\z") ||
+                        !Regex.IsMatch(edit.replacement ?? "", @"\A[а-яё]{2,30}(?: [а-яё]{2,22})?\z") ||
+                        LooksCorrupted(edit.replacement)) continue;
+                    string word = @"(?<![\p{L}\d-])" + Regex.Escape(edit.original) + @"(?![\p{L}\d-])";
+                    int index = edit.scene - 1;
+                    if (Regex.Matches(revised[index], word).Count == 1)
+                        revised[index] = Regex.Replace(revised[index], word, edit.replacement);
+                }
+                return revised;
+            }
+            catch (ArgumentException) { return scenes; }
+        }
+
+        [Serializable]
+        private sealed class ProofreadDraft { public ProofreadEdit[] edits = null; }
+
+        [Serializable]
+        private sealed class ProofreadEdit
+        {
+            public int scene;
+            public string original;
+            public string replacement;
         }
 
         private static bool SupportedImage(string image, StoryEvent source)
@@ -572,6 +631,12 @@ namespace AlternativeHistory
                 {
                     number = number, title = title, text = text, scene = scene, cause = cause, causeRef = causeRef
                 });
+            }
+            if (candidate.Any(item => LooksCorrupted(item.title) || LooksCorrupted(item.text)
+                || LooksCorrupted(item.scene) || LooksCorrupted(item.cause)))
+            {
+                correction = "Перепиши события обычным русским языком. Не смешивай латиницу с кириллицей в одном слове и убери слова с повторяющимися буквами.";
+                return false;
             }
             var full = new List<StoryEvent>(prefix);
             full.AddRange(candidate);

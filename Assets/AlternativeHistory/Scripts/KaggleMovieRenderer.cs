@@ -70,7 +70,7 @@ namespace AlternativeHistory
 
         public static string ArtDirection(string visualStyle)
         {
-            string style = StoryCore.ValidateVisualStyle(visualStyle);
+            string style = MovieIllustrator.RemoveTextRequests(StoryCore.ValidateVisualStyle(visualStyle));
             if (style.Length == 0) return DefaultStyle;
             return "Use this visual style consistently throughout the film: " + style + ". " +
                 "Keep people and objects recognizable, use a clear composition and readable silhouettes, " +
@@ -83,7 +83,7 @@ namespace AlternativeHistory
         {
             if (string.IsNullOrWhiteSpace(workerSource))
                 throw new IOException("В сборке отсутствует программа генерации кадров Kaggle.");
-            var shots = plan.shots.Select(shot => new Shot { number = shot.number, image = shot.image }).ToArray();
+            var shots = plan.shots.Select(shot => new Shot { number = shot.number, image = MovieIllustrator.RemoveTextRequests(shot.image) }).ToArray();
             if (shots.Length != StoryCore.EventCount || shots.Where((shot, index) => shot.number != index + 1).Any())
                 throw new IOException("Номера кадров для Kaggle должны идти подряд.");
 
@@ -160,19 +160,21 @@ namespace AlternativeHistory
                 statusText ??= await RunAsync(cli, token, "kernels", "status", notebook);
                 string status = ParseStatus(statusText);
                 if (status == "complete" || status == "completed") break;
-                if (status == "error" || status == "failed" || status == "cancelled" || status == "canceled" ||
-                    status == "cancel_acknowledged")
+                if (status == "cancelled" || status == "canceled" || status == "cancel_acknowledged")
                 {
                     File.Delete(statePath);
-                    if (status == "error" || status == "failed")
-                    {
-                        string log = null;
-                        try { log = await RunAsync(cli, token, "kernels", "logs", notebook); }
-                        catch (IOException) { }
-                        if (log?.Contains("AH_KAGGLE_GPU_MISSING") == true)
-                            throw new IOException("Kaggle запустил задание без GPU. Проверь подтверждение номера "
-                                + "и доступ к ускорителям в https://www.kaggle.com/settings, затем собери фильм снова.");
-                    }
+                    throw new IOException("Задание Kaggle отменено. При повторной сборке фильма приложение создаст новое задание.");
+                }
+
+                if (status == "error" || status == "failed")
+                {
+                    File.Delete(statePath);
+                    string log = null;
+                    try { log = await RunAsync(cli, token, "kernels", "logs", notebook); }
+                    catch (IOException) { }
+                    if (log?.Contains("AH_KAGGLE_GPU_MISSING") == true)
+                        throw new IOException("Kaggle запустил задание без GPU. Проверь подтверждение номера "
+                            + "и доступ к ускорителям в https://www.kaggle.com/settings, затем собери фильм снова.");
                     throw new IOException("Kaggle завершил генерацию с ошибкой. Открой журнал задания: https://www.kaggle.com/code/" + notebook);
                 }
                 if (watch.Elapsed >= TimeSpan.FromMinutes(100))
