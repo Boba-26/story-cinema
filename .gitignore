@@ -31,3 +31,22 @@ credentials-*.json
 *.pem
 *.pfx
 *.key
+
+# First-run downloads and database state
+/State/
+/portable/State/
+/portable/App/
+/portable/LocalModels/
+/portable/Data/Projects/
+/portable/Tools/*
+!/portable/Tools/Kaggle/
+/portable/Tools/Kaggle/*
+!/portable/Tools/Kaggle/Bootstrap.py
+!/portable/Data/
+!/portable/Data/projects.sql
+pgpass.conf
+__pycache__/
+*.pyc
+*.zip
+
+/unity-public-build.log
